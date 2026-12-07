@@ -1768,6 +1768,34 @@ namespace EldenRingTool
             }
         }
 
+        float? customFov = null; //null = game's own FOV
+
+        private void setFov(object sender, RoutedEventArgs e)
+        {
+            var existing = customFov ?? ERProcess.DEFAULT_FOV;
+            var newVal = Microsoft.VisualBasic.Interaction.InputBox("Enter FOV value between 1-179 (game default is about 48).", "FOV", existing.ToString());
+            if (string.IsNullOrEmpty(newVal)) { return; }
+            if (!float.TryParse(newVal, out var newValFlt)) { return; }
+
+            if (newValFlt <= 0)
+            {
+                _process.ToggleFov(false);
+                customFov = null;
+                return;
+            }
+            if (newValFlt >= 180)
+            {
+                MessageBox.Show("FOV must be between 1 and 179.", "FOV");
+                return;
+            }
+            if (!_process.ToggleFov(true, newValFlt))
+            {
+                MessageBox.Show("Couldn't find the FOV code in this game version.", "FOV");
+                return;
+            }
+            customFov = newValFlt;
+        }
+
         private void toggleCoords(object sender, RoutedEventArgs e)
         {
             positionPanel.Visibility = positionPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
