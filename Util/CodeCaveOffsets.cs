@@ -14,5 +14,11 @@ namespace EldenRingTool.Util
 
         public const int Rykard = 0x200;
         public const int InfinitePoise = 0x300;
+
+        public enum Fov
+        {
+            Value = 0x400,
+            Code = 0x410
+        }
     }
 }

@@ -462,6 +462,7 @@ namespace EldenRingTool
         private int _hasSpEffectHook;
         private int _infinitePoiseHook;
         private int _blueTargetViewHook;
+        private int _fovHook = -1;
 
 
 
@@ -571,6 +572,9 @@ namespace EldenRingTool
 
             _hasSpEffectHook = scanner.findAddr(scanner.sectionOne, scanner.textOneAddr, "39 51 08 74 0C 48 8B", "HasSpEffect", justOffset: -0x10);
             _blueTargetViewHook = scanner.findAddr(scanner.sectionOne, scanner.textOneAddr, "0F 84 41 01 00 00 48 8D 54", "BlueTargetViewHook", justOffset: 0x6);
+            //FOV hook pattern from techiew's AdjustTheFov (MIT): https://github.com/techiew/EldenRingMods/tree/master/AdjustTheFov
+            //the hook starts 1 byte before the match: lea (6 bytes), movaps (3 bytes), call (5 bytes). the call returns the camera FOV in xmm0.
+            _fovHook = scanner.findAddr(scanner.sectionOne, scanner.textOneAddr, "8d ?? ?? ?? ?? 0f 28 ?? e8 ?? ?? ?? ?? 80 ?? ?? ?? ?? ?? ?? ?? 0f 28 ?? f3 ?? 0f 10 ?? ?? ?? ?? ?? ?? 0f 57 ?? f3 ?? 0f 59", "FovHook", justOffset: -1);
             _infinitePoiseHook = scanner.findAddr(scanner.sectionOne, scanner.textOneAddr, "80 BF 5F 02", "InfinitePoise", justOffset: 0);
 
             var cave = "";
@@ -2001,6 +2005,57 @@ namespace EldenRingTool
             {
                 _hookManager.UninstallHook(code.ToInt64());
             }
+        }
+
+        public const float DEFAULT_FOV = 48.0f;
+
+        public bool IsFovAvailable => _fovHook > 0 && CodeCaveOffsets.Base != IntPtr.Zero;
+
+        //replaces the FOV the game computes for the camera with our own value, read from the code cave every frame.
+        public bool ToggleFov(bool isEnabled, float fov = DEFAULT_FOV)
+        {
+            if (!IsFovAvailable) { return false; }
+
+            var code = CodeCaveOffsets.Base + (int)CodeCaveOffsets.Fov.Code;
+            var fovAddr = CodeCaveOffsets.Base + (int)CodeCaveOffsets.Fov.Value;
+            long hook = erBase.ToInt64() + _fovHook;
+            const int hookLen = 14; //lea (6) + movaps (3) + call (5)
+
+            if (!isEnabled)
+            {
+                _hookManager.UninstallHook(code.ToInt64());
+                return true;
+            }
+
+            var original = ReadBytes((IntPtr)hook, hookLen);
+            if (original[0] == 0xE9) { SetFov(fov); return true; } //already hooked
+            if (original[1] != 0x8D || original[9] != 0xE8)
+            {
+                Console.WriteLine("FOV hook site has unexpected bytes, not hooking");
+                return false;
+            }
+
+            long callTarget = hook + hookLen + BitConverter.ToInt32(original, 10);
+
+            var codeBytes = new byte[9 + 5 + 8 + 5];
+            Array.Copy(original, 0, codeBytes, 0, 9); //lea + movaps
+            codeBytes[9] = 0xE8; //call original function
+            Array.Copy(AsmHelper.GetRelOffsetBytes(code.ToInt64() + 9, callTarget, 5), 0, codeBytes, 10, 4);
+            codeBytes[14] = 0xF3; codeBytes[15] = 0x0F; codeBytes[16] = 0x10; codeBytes[17] = 0x05; //movss xmm0,[rip+disp32]
+            Array.Copy(AsmHelper.GetRelOffsetBytes(code.ToInt64() + 14, fovAddr.ToInt64(), 8), 0, codeBytes, 18, 4);
+            codeBytes[22] = 0xE9; //jmp back after the original call
+            Array.Copy(AsmHelper.GetRelOffsetBytes(code.ToInt64() + 22, hook + hookLen, 5), 0, codeBytes, 23, 4);
+
+            SetFov(fov);
+            WriteBytes(code, codeBytes);
+            _hookManager.InstallHook(code.ToInt64(), hook, original);
+            return true;
+        }
+
+        public void SetFov(float fov)
+        {
+            if (CodeCaveOffsets.Base == IntPtr.Zero) { return; }
+            WriteFloat(CodeCaveOffsets.Base + (int)CodeCaveOffsets.Fov.Value, fov);
         }
 
         public void ForceSave() =>

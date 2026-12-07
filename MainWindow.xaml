@@ -191,6 +191,7 @@
                     <StackPanel Orientation="Horizontal">
                         <Button Click="setGameSpeed" Margin="1,5,5,0" Content="Set Game Speed"/>
                         <Button Click="setTargetFPS" Margin="0,5,0,0" Content="Set Max FPS" ToolTip="Should be used with windowed or borderless mode"/>
+                        <Button Click="setFov" Margin="5,5,0,0" Content="Set FOV" ToolTip="Overrides the camera field of view (game default is 48). Enter 0 to restore the default."/>
                     </StackPanel>
                 </StackPanel>
                 <DockPanel x:Name="QoLPanelControl" Height="16" MouseLeftButtonDown="dockPanel_MouseLeftButtonDown" Tag="{Binding ElementName=QoLPanel}">
